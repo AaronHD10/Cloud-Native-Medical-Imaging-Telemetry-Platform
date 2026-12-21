@@ -179,7 +179,7 @@ async function submitClinicalData(nodeId: NodeId, submitBtn: HTMLButtonElement):
         const reportEl = document.getElementById(`${prefix}-report`) as HTMLTextAreaElement | null;
         formData.append("clinical_report", reportEl ? reportEl.value.trim() : "N/A - 1D Physiological Signal");
 
-        setStatus(statusBox, "Transmitting encrypted payload to AWS EC2 server...", "process");
+        setStatus(statusBox, "Transmitting encrypted payload to central cloud server...", "process");
 
         const response = await fetch(`${API_URL}/nodes/${nodeId}/upload`, {
             method: "POST",
@@ -194,7 +194,7 @@ async function submitClinicalData(nodeId: NodeId, submitBtn: HTMLButtonElement):
 
         const data = (await response.json()) as UploadResponse;
         if (response.ok) {
-            const storageLabel = data.storage === "cloudflare_r2" ? "Cloudflare R2" : "EC2 Storage";
+            const storageLabel = data.storage === "cloudflare_r2" ? "Cloudflare R2" : "Server Storage";
             const hipaaNote = data.hipaa_deidentified ? " · HIPAA PHI tags stripped" : "";
             const bpmNote =
                 data.signal_metrics && data.signal_metrics.estimated_bpm

@@ -1,25 +1,23 @@
 # Distributed Clinical Telemetry & Medical Imaging Network (PyC)
 
-Containerized multi-node clinical transfer and Central HQ review platform built with **FastAPI**, **TypeScript**, **Plotly.js**, **pydicom** (HIPAA Safe Harbor de-identification + PNG preview), **AES-256-GCM** encryption at rest, **DICOMweb** (`STOW-RS`, `QIDO-RS`, `WADO-RS`), **HL7 FHIR R4**, **Redis**, **PostgreSQL (NeonDB)**, **Cloudflare R2**, **Docker Compose**, and **Terraform (AWS EC2)**.
+Containerized multi-node clinical transfer and Central HQ review platform built with **FastAPI**, **TypeScript**, **Plotly.js**, **pydicom** (HIPAA Safe Harbor de-identification + PNG preview), **AES-256-GCM** encryption at rest, **DICOMweb** (`STOW-RS`, `QIDO-RS`, `WADO-RS`), **HL7 FHIR R4**, **Redis**, **PostgreSQL (NeonDB)**, **Cloudflare R2**, **Docker**, **Render**, **Netlify**, and **Terraform (AWS EC2)**.
 
 ## Architecture
 
 ```text
-Care Node Portals (TypeScript -> Nginx) --\
-DICOMweb STOW-RS Clients                ---+--> Host Nginx (HTTPS / Certbot) ---> Docker Web (Nginx)
-Central HQ Console (TypeScript + Plotly) --/                                        |---> FastAPI API (JSON Logs + X-Request-ID)
-                                                                                          |---> AES-256-GCM + pydicom HIPAA De-ID
-                                                                                          |---> Redis (Rate Limit & Stats Cache)
-                                                                                          |---> NeonDB (PostgreSQL + Immutable Audit)
-                                                                                          |---> Cloudflare R2 (or EC2 Volume)
+Netlify (TypeScript -> Static Web) ---> Render (Docker FastAPI + JSON Logs + X-Request-ID)
+  frontend/index.html & consulta.html     |---> AES-256-GCM + pydicom HIPAA De-ID
+                                          |---> Render Key Value (Redis Rate Limit & Cache)
+                                          |---> NeonDB (PostgreSQL + Immutable Audit Log)
+                                          |---> Cloudflare R2 (Encrypted Clinical Payloads)
 ```
 
 ## Key Features
-- **Containerized Stack (`Docker` + `Docker Compose`):** Orchestrates `redis:7-alpine`, the Python FastAPI backend (`Dockerfile`), and a multi-stage Node/Nginx web container (`Dockerfile.web`) that compiles strict TypeScript automatically.
+- **Containerized Backend (`Docker`) + Portable Deployment:** Runs cleanly via `render.yaml` (Render Docker Web Service + free Render Key Value Redis) paired with `netlify.toml` (Netlify TypeScript build), or as a full multi-container stack (`docker-compose.yml`) on any Linux VM / AWS EC2 (`terraform/`).
 - **DICOM HIPAA De-Identification & Preview (`pydicom` + `Pillow` + `NumPy`):**
   - Parses incoming `.dcm` studies, extracts non-PHI imaging metadata (`Modality`, `StudyInstanceUID`, `StudyDescription`, matrix size, frames), strips HIPAA Safe Harbor PHI tags (`PatientName`, `PatientID`, `PatientBirthDate`, `InstitutionName`, `ReferringPhysicianName`, private tags), and renders a normalized PNG preview in the Central HQ Console.
 - **Encryption at Rest (`AES-256-GCM` via `cryptography`):**
-  - Encrypts clinical payloads and rendered image previews with `AES-256-GCM` (`PYCENC1` envelope + random 96-bit nonce) before persisting to Cloudflare R2 or EC2 disk, and decrypts transparently on authorized Central HQ retrieval.
+  - Encrypts clinical payloads and rendered image previews with `AES-256-GCM` (`PYCENC1` envelope + random 96-bit nonce) before persisting to Cloudflare R2 or server storage, and decrypts transparently on authorized Central HQ retrieval.
 - **Clinical Interoperability (`DICOMweb PS3.18` + `HL7 FHIR R4`):**
   - **DICOMweb:** `POST /api/dicomweb/studies` (`STOW-RS` supporting `multipart/related; type="application/dicom"`), `GET /api/dicomweb/studies` (`QIDO-RS` returning `application/dicom+json`), `GET /api/dicomweb/studies/{id}` (`WADO-RS`), and `GET /api/dicomweb/studies/{id}/rendered`.
   - **HL7 FHIR R4:** `GET /api/fhir/ImagingStudy` and `GET /api/fhir/DiagnosticReport` returning FHIR R4 `Bundle` JSON resources (exportable directly from the Central HQ Console).
@@ -31,7 +29,7 @@ Central HQ Console (TypeScript + Plotly) --/                                    
 - **Observability & Distributed Caching (`Structured JSON Logs` + `Redis`):**
   - Every HTTP request emits structured single-line JSON logs with `X-Request-ID` tracing; Redis powers cross-worker login rate limiting and 30-second stats caching.
 - **AWS Infrastructure as Code (`Terraform`):**
-  - Provisions the AWS Security Group (`22`, `80`, `443`) and encrypted Ubuntu 24.04 EC2 instance with Docker pre-installed (`terraform/main.tf`).
+  - Included under `terraform/` for provisioning AWS EC2 + Security Groups when deploying to dedicated AWS infrastructure.
 
 > **Scope Note (Free Portfolio vs. Regulated Hospital Production):** Application-level AES-256-GCM encryption, JSON structured logging, FHIR R4, and DICOMweb are implemented at zero external cost. Full enterprise hospital compliance in production additionally requires a signed **HIPAA BAA**, hardware-backed **AWS KMS**, **Multi-AZ** load balancing/failover, and **IEC 62304 / ISO 13485** SaMD certification if used for primary clinical diagnosis.
 
@@ -40,9 +38,9 @@ Central HQ Console (TypeScript + Plotly) --/                                    
 ```mermaid
 flowchart LR
     A["1. Node Login (PBKDF2 + Redis Rate Limit)"] --> B["2. Client SHA-256 or DICOMweb STOW-RS"]
-    B --> C["3. HTTPS Nginx Proxy (100 MB Max)"]
+    B --> C["3. HTTPS Upload (Portals or STOW-RS)"]
     C --> D["4. Transit Check + HIPAA De-ID + ECG DSP"]
-    D --> E["5. AES-256-GCM Encryption -> R2 or EC2"]
+    D --> E["5. AES-256-GCM Encryption -> R2 and NeonDB"]
     E --> F["6. Central HQ Preview, FHIR/QIDO-RS and Download"]
 ```
 
@@ -51,25 +49,20 @@ flowchart LR
 ```text
 proyecto PyC/
 ├── main.py                       # FastAPI backend (AES-256-GCM, DICOMweb, FHIR R4, pydicom, Redis, R2)
-├── schema.sql                   # PostgreSQL schema, immutability trigger & English seed data
+├── schema.sql                    # PostgreSQL schema, immutability trigger & English seed data
 ├── requirements.txt              # Production Python dependencies
 ├── requirements-dev.txt          # Test dependencies (pytest, httpx)
 ├── package.json                  # TypeScript build configuration
 ├── tsconfig.json                 # Strict TypeScript compiler options
-├── Dockerfile                    # FastAPI production container
+├── Dockerfile                    # FastAPI production container (supports Render $PORT & Docker Compose)
 ├── Dockerfile.web                # Multi-stage TypeScript compiler + Nginx container
-├── docker-compose.yml            # Redis + API + Web orchestration
-├── .env.example                  # Environment variable template (incl. DATA_ENCRYPTION_KEY)
+├── docker-compose.yml            # Local/VM Redis + API + Web orchestration
+├── render.yaml                   # Render Blueprint (Docker Web Service + free Key Value Redis)
+├── netlify.toml                  # Netlify build config (runs tsc & publishes frontend/)
+├── .env.example                  # Environment variable template
 ├── .github/workflows/ci.yml      # GitHub Actions CI (pytest + tsc)
-├── deploy/
-│   ├── nginx.docker.conf         # Container Nginx config
-│   ├── nginx.host.conf           # EC2 host Nginx reverse proxy for Certbot HTTPS
-│   └── setup_ec2.sh              # EC2 Ubuntu setup script
-├── terraform/
-│   ├── main.tf                   # AWS EC2 + Security Group IaC
-│   ├── variables.tf              # Terraform input variables
-│   ├── outputs.tf                # Public IP, sslip.io domain & SSH command outputs
-│   └── terraform.tfvars.example  # Sample Terraform variables
+├── deploy/                       # EC2 / Ubuntu Nginx & bootstrap scripts
+├── terraform/                    # AWS EC2 + Security Group IaC
 ├── tests/
 │   └── test_api.py               # Offline pytest suite (AES-256-GCM, DICOMweb, FHIR, Redis, R2)
 └── frontend/
@@ -91,8 +84,7 @@ proyecto PyC/
    ```
    - Node Portals: `http://localhost:8080/`
    - Central HQ Console: `http://localhost:8080/consulta.html`
-   - API Health: `http://localhost:8080/api/health`
-4. Run offline backend unit/integration tests:
+4. Or run offline tests directly:
    ```bash
    python -m venv .venv
    pip install -r requirements-dev.txt
@@ -107,31 +99,16 @@ proyecto PyC/
 | Node Operator 2 | `node2@clinicalnet.org` | `Node2_2026!` | `NODE2` (2D Imaging / DICOM) |
 | Node Operator 3 | `node3@clinicalnet.org` | `Node3_2026!` | `NODE3` (3D Volumes) |
 
-## AWS EC2 Deployment (Terraform + Docker Compose + Certbot HTTPS)
+## Deployment Guide: NeonDB + Cloudflare R2 + Render (Docker & Redis) + Netlify
 
-1. **Provision Infrastructure with Terraform:**
-   ```bash
-   cd terraform
-   cp terraform.tfvars.example terraform.tfvars
-   # Set your AWS key_pair_name and allowed_ssh_cidr
-   terraform init
-   terraform apply
-   ```
-   Note the `ec2_public_ip` and `suggested_sslip_domain` outputs.
-2. **Deploy Stack on EC2:**
-   ```bash
-   ssh -i <your-key>.pem ubuntu@<EC2_PUBLIC_IP>
-   git clone <YOUR_REPO_URL> /opt/proyecto_pyc
-   cd /opt/proyecto_pyc
-   cp .env.example .env
-   # Populate DATABASE_URL, SECRET_KEY, DATA_ENCRYPTION_KEY, ALLOWED_ORIGINS, and optional R2_* variables
-   chmod +x deploy/setup_ec2.sh
-   ./deploy/setup_ec2.sh <EC2_PUBLIC_IP>.sslip.io
-   sudo certbot --nginx -d <EC2_PUBLIC_IP>.sslip.io
-   ```
-3. **Verify Production Endpoints:**
-   - API Health: `https://<EC2_PUBLIC_IP>.sslip.io/api/health`
-   - Node Portals: `https://<EC2_PUBLIC_IP>.sslip.io/`
-   - Central HQ Console: `https://<EC2_PUBLIC_IP>.sslip.io/consulta.html`
-   - DICOMweb QIDO-RS: `https://<EC2_PUBLIC_IP>.sslip.io/api/dicomweb/studies`
-   - HL7 FHIR ImagingStudy: `https://<EC2_PUBLIC_IP>.sslip.io/api/fhir/ImagingStudy`
+1. **NeonDB:** Create a dedicated database (or project) at [neon.tech](https://neon.tech), run `schema.sql` in the **SQL Editor**, and copy `DATABASE_URL`.
+2. **Cloudflare R2:** Create a private bucket (e.g., `pyc-estudios`) and copy `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_BUCKET_NAME`. *(Required for persistent DICOM/signal storage on Render's ephemeral disk).*
+3. **Render (via `render.yaml` Blueprint):**
+   - Go to **Render Dashboard → New → Blueprint**, connect your GitHub repository, and apply `render.yaml`.
+   - Render creates **`pyc-redis-cache`** (free Key Value Redis) and **`pyc-clinical-api`** (Docker Web Service) and auto-generates `SECRET_KEY` and `DATA_ENCRYPTION_KEY`.
+   - Enter `DATABASE_URL` and your 4 `R2_*` environment variables when prompted.
+   - Verify `https://<YOUR-RENDER-URL>/api/health` returns `"storage_mode": "cloudflare_r2"` and `"redis_mode": "redis"`.
+4. **Netlify:**
+   - Update `PRODUCTION_API_URL` in `frontend/src/config.ts` with your exact Render URL (`https://<YOUR-RENDER-URL>/api`) and push to GitHub.
+   - In **Netlify → Add new site → Import an existing project**, connect the same GitHub repository (`netlify.toml` automatically runs `npm run build` and publishes `frontend/`).
+   - Optionally set `ALLOWED_ORIGINS` on Render to your exact `https://<YOUR-SITE>.netlify.app` URL.

@@ -18,6 +18,7 @@ services:
     environment:
       REDIS_URL: redis://redis:6379/0
       UPLOAD_DIR: /app/uploads
+      UVICORN_WORKERS: "2"
     volumes:
       - ./uploads:/app/uploads
     ports:

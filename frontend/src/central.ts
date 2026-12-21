@@ -120,7 +120,7 @@ async function updateHealthBadges(): Promise<void> {
             encryption_at_rest?: string;
         };
         getEl<HTMLElement>("storage-badge").innerText =
-            data.storage_mode === "cloudflare_r2" ? "Storage: Cloudflare R2" : "Storage: EC2 Disk";
+            data.storage_mode === "cloudflare_r2" ? "Storage: Cloudflare R2" : "Storage: Server Disk";
         getEl<HTMLElement>("redis-badge").innerText =
             data.redis_mode === "redis" ? "Cache/RateLimit: Redis" : "Cache/RateLimit: Memory";
         getEl<HTMLElement>("enc-badge").innerText =
@@ -308,7 +308,7 @@ async function loadStudies(): Promise<void> {
                     ? "R2"
                     : study.storage_backend === "postgres_seed"
                       ? "Seed DB"
-                      : "EC2 Disk";
+                      : "Server Disk";
             const hipaaBadge = study.hipaa_deidentified
                 ? '<span class="badge-hipaa">HIPAA De-ID</span>'
                 : "";
@@ -449,7 +449,7 @@ async function handleLogin(event: SubmitEvent): Promise<void> {
         sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(data));
         await openConsole();
     } catch {
-        errBox.innerText = "Failed to connect to AWS EC2 backend.";
+        errBox.innerText = "Failed to connect to central cloud backend.";
         errBox.style.display = "block";
     }
 }

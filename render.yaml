@@ -1,0 +1,35 @@
+services:
+  - type: keyvalue
+    name: pyc-redis-cache
+    plan: free
+    ipAllowList: []
+
+  - type: web
+    name: pyc-clinical-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATA_ENCRYPTION_KEY
+        generateValue: true
+      - key: UVICORN_WORKERS
+        value: "1"
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: pyc-redis-cache
+          property: connectionString
+      - key: ALLOWED_ORIGINS
+        value: "*"
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false
