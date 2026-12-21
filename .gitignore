@@ -1,0 +1,14 @@
+.env
+.venv/
+venv/
+node_modules/
+frontend/dist/
+__pycache__/
+*.py[cod]
+uploads/*
+!uploads/.gitkeep
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+.DS_Store
